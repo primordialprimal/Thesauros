@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Thesauros</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --obsidian: #0a0a0f;
+      --void: #0e0d1a;
+      --deep: #13111f;
+      --surface: #1a1828;
+      --surface2: #221f35;
+      --border: rgba(139, 92, 246, 0.15);
+      --border-bright: rgba(139, 92, 246, 0.4);
+      --violet: #7c3aed;
+      --violet-soft: #8b5cf6;
+      --violet-glow: rgba(124, 58, 237, 0.3);
+      --indigo: #4338ca;
+      --cyan: #06b6d4;
+      --cyan-glow: rgba(6, 182, 212, 0.2);
+      --amber: #f59e0b;
+      --text: #e8e4ff;
+      --text-muted: #7c7a9e;
+      --text-dim: #4a4870;
+      --green: #10b981;
+      --red: #ef4444;
+      --font-display: 'Syne', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      height: 100%;
+      background: var(--obsidian);
+      color: var(--text);
+      font-family: var(--font-display);
+      overflow: hidden;
+    }
+
+    /* NOISE OVERLAY */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.5;
+    }
+
+    /* AMBIENT GLOW */
+    .ambient {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .ambient-1 {
+      width: 400px; height: 400px;
+      background: var(--violet-glow);
+      top: -150px; right: -100px;
+      animation: drift1 12s ease-in-out infinite;
+    }
+    .ambient-2 {
+      width: 300px; height: 300px;
+      background: var(--cyan-glow);
+      bottom: -100px; left: -80px;
+      animation: drift2 15s ease-in-out infinite;
+    }
+    @keyframes drift1 {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(-30px, 40px) scale(1.1); }
+    }
+    @keyframes drift2 {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      50% { transform: translate(40px, -30px) scale(0.9); }
+    }
+
+    /* APP SHELL */
+    #app {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding-top: var(--safe-top);
+      padding-bottom: var(--safe-bottom);
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* SCREENS */
+    .screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+      animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .screen.active { display: flex; }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* HEADER */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 20px 0;
+    }
+    .logo {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg, var(--violet-soft), var(--cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .logo span { font-weight: 300; opacity: 0.6; }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .user-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* SCROLL AREA */
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      scrollbar-width: none;
+    }
+    .scroll-area::-webkit-scrollbar { display: none; }
+
+    /* BALANCE CARD */
+    .balance-card {
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface2) 100%);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 24px;
+      margin-bottom: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .balance-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--violet-soft), transparent);
+    }
+    .balance-card::after {
+      content: '';
+      position: absolute;
+      top: -60px; right: -60px;
+      width: 200px; height: 200px;
+      background: radial-gradient(circle, rgba(124,58,237,0.12) 0%, transparent 70%);
+      border-radius: 50%;
+    }
+    .balance-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .balance-amount {
+      font-size: 48px;
+      font-weight: 800;
+      letter-spacing: -2px;
+      line-height: 1;
+      margin-bottom: 6px;
+    }
+    .balance-amount .currency {
+      font-size: 20px;
+      font-weight: 400;
+      color: var(--text-muted);
+      letter-spacing: 0;
+      margin-left: 4px;
+    }
+    .balance-sub {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+    .balance-change {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--green);
+      background: rgba(16,185,129,0.1);
+      padding: 3px 8px;
+      border-radius: 8px;
+      margin-top: 12px;
+    }
+    .balance-change.negative { color: var(--red); background: rgba(239,68,68,0.1); }
+
+    /* ADDRESS BAR */
+    .address-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--deep);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 20px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .address-bar:hover { border-color: var(--border-bright); }
+    .address-text {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .copy-btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--violet-soft);
+      letter-spacing: 0.5px;
+    }
+
+    /* ACTION GRID */
+    .action-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .action-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      -webkit-user-select: none;
+    }
+    .action-btn:active { transform: scale(0.95); }
+    .action-btn:hover {
+      border-color: var(--border-bright);
+      background: var(--surface2);
+    }
+    .action-icon {
+      width: 44px; height: 44px;
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    .action-icon.deposit { background: rgba(124,58,237,0.15); }
+    .action-icon.withdraw { background: rgba(6,182,212,0.12); }
+    .action-icon.history { background: rgba(245,158,11,0.12); }
+    .action-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.3px;
+    }
+
+    /* SECTION TITLE */
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      margin-bottom: 14px;
+    }
+
+    /* ASSET LIST */
+    .asset-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 10px;
+      transition: border-color 0.2s;
+    }
+    .asset-item:hover { border-color: var(--border-bright); }
+    .asset-icon {
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .asset-info { flex: 1; }
+    .asset-name {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .asset-network {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    .asset-balance-col { text-align: right; }
+    .asset-amount {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 500;
+    }
+    .asset-usd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    /* DEPOSIT / WITHDRAW SCREENS */
+    .screen-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 20px 20px 0;
+    }
+    .back-btn {
+      width: 40px; height: 40px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      font-size: 18px;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    .back-btn:hover { border-color: var(--border-bright); }
+    .screen-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+
+    /* FORM */
+    .form-group { margin-bottom: 18px; }
+    .form-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      display: block;
+    }
+    .form-input {
+      width: 100%;
+      background: var(--deep);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-input:focus { border-color: var(--violet-soft); }
+    .form-input::placeholder { color: var(--text-dim); }
+
+    /* PROVIDER GRID */
+    .provider-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .provider-card {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .provider-card:hover, .provider-card.selected {
+      border-color: var(--violet-soft);
+      background: var(--surface2);
+    }
+    .provider-card.selected { box-shadow: 0 0 0 1px var(--violet-soft); }
+    .provider-logo { font-size: 22px; }
+    .provider-name {
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .provider-fee {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* PRIMARY BUTTON */
+    .btn-primary {
+      width: 100%;
+      background: linear-gradient(135deg, var(--violet), var(--indigo));
+      color: white;
+      border: none;
+      border-radius: 16px;
+      padding: 18px;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+      overflow: hidden;
+      letter-spacing: 0.3px;
+    }
+    .btn-primary::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px var(--violet-glow); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    /* TX HISTORY */
+    .tx-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 10px;
+    }
+    .tx-icon {
+      width: 40px; height: 40px;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .tx-icon.in { background: rgba(16,185,129,0.12); }
+    .tx-icon.out { background: rgba(239,68,68,0.1); }
+    .tx-info { flex: 1; }
+    .tx-type {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+    .tx-date {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+    .tx-amount {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 500;
+      text-align: right;
+    }
+    .tx-amount.in { color: var(--green); }
+    .tx-amount.out { color: var(--red); }
+    .tx-status {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 3px;
+      text-align: right;
+    }
+
+    /* BOTTOM NAV */
+    .bottom-nav {
+      display: flex;
+      background: var(--void);
+      border-top: 1px solid var(--border);
+      padding: 12px 20px;
+      gap: 0;
+    }
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 8px;
+      cursor: pointer;
+      border-radius: 12px;
+      transition: all 0.2s;
+      -webkit-user-select: none;
+    }
+    .nav-item:hover { background: var(--surface); }
+    .nav-icon { font-size: 20px; opacity: 0.4; transition: all 0.2s; }
+    .nav-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      letter-spacing: 0.5px;
+      transition: all 0.2s;
+    }
+    .nav-item.active .nav-icon { opacity: 1; }
+    .nav-item.active .nav-label { color: var(--violet-soft); }
+
+    /* TOAST */
+    #toast {
+      position: fixed;
+      bottom: 100px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface2);
+      border: 1px solid var(--border-bright);
+      color: var(--text);
+      padding: 12px 24px;
+      border-radius: 12px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      opacity: 0;
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+      z-index: 100;
+      white-space: nowrap;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* PROCESSING OVERLAY */
+    #processing {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(10,10,15,0.85);
+      backdrop-filter: blur(8px);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 20px;
+    }
+    #processing.show { display: flex; }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 3px solid var(--border);
+      border-top-color: var(--violet-soft);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .processing-text {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+    }
+
+    /* EMPTY STATE */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 60px 20px;
+      color: var(--text-dim);
+      text-align: center;
+    }
+    .empty-icon { font-size: 48px; opacity: 0.3; }
+    .empty-text { font-family: var(--font-mono); font-size: 13px; }
+
+    /* SANDBOX BADGE */
+    .sandbox-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(245,158,11,0.1);
+      border: 1px solid rgba(245,158,11,0.3);
+      color: var(--amber);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 8px;
+      margin-top: 16px;
+    }
+
+    /* NETWORK TAG */
+    .network-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--cyan);
+      background: rgba(6,182,212,0.1);
+      border: 1px solid rgba(6,182,212,0.2);
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+    .network-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--cyan);
+    }
+  </style>
+</head>
+<body>
+
+<div class="ambient ambient-1"></div>
+<div class="ambient ambient-2"></div>
+
+<div id="app">
+
+  <!-- ===== HOME SCREEN ===== -->
+  <div id="screen-home" class="screen active">
+    <div class="header">
+      <div class="logo">THESAUROS<span>.</span></div>
+      <div class="user-chip">
+        <div class="user-dot"></div>
+        <span id="username-chip">---</span>
+      </div>
+    </div>
+
+    <div class="scroll-area">
+      <!-- Balance -->
+      <div class="balance-card">
+        <div class="balance-label">Total Portfolio</div>
+        <div class="balance-amount">
+          <span id="main-balance">0.00</span>
+          <span class="currency">USDT</span>
+        </div>
+        <div class="balance-sub" id="balance-usd">≈ $0.00 USD</div>
+        <div class="balance-change" id="balance-change">
+          <span>↑</span>
+          <span>Sandbox Mode</span>
+        </div>
+        <div class="sandbox-badge">⚡ testnet · demo mode</div>
+      </div>
+
+      <!-- Wallet Address -->
+      <div class="address-bar" onclick="copyAddress()">
+        <div class="address-text" id="wallet-address">TXf9...4mKQ</div>
+        <div class="copy-btn">COPY</div>
+      </div>
+
+      <!-- Actions -->
+      <div class="action-grid">
+        <div class="action-btn" onclick="navigate('deposit')">
+          <div class="action-icon deposit">⬇️</div>
+          <div class="action-label">Deposit</div>
+        </div>
+        <div class="action-btn" onclick="navigate('withdraw')">
+          <div class="action-icon withdraw">⬆️</div>
+          <div class="action-label">Withdraw</div>
+        </div>
+        <div class="action-btn" onclick="navigate('history')">
+          <div class="action-icon history">📋</div>
+          <div class="action-label">History</div>
+        </div>
+      </div>
+
+      <!-- Assets -->
+      <div class="section-title">Assets</div>
+
+      <div class="asset-item">
+        <div class="asset-icon" style="background:rgba(38,161,123,0.12);">₮</div>
+        <div class="asset-info">
+          <div class="asset-name">Tether USD</div>
+          <div class="asset-network">
+            <span class="network-tag"><span class="network-dot"></span>TRC-20</span>
+          </div>
+        </div>
+        <div class="asset-balance-col">
+          <div class="asset-amount" id="usdt-balance">0.00</div>
+          <div class="asset-usd" id="usdt-usd">$0.00</div>
+        </div>
+      </div>
+
+      <div class="asset-item">
+        <div class="asset-icon" style="background:rgba(247,147,26,0.1);">₿</div>
+        <div class="asset-info">
+          <div class="asset-name">Bitcoin</div>
+          <div class="asset-network">
+            <span class="network-tag"><span class="network-dot" style="background:#f7931a;"></span>BTC</span>
+          </div>
+        </div>
+        <div class="asset-balance-col">
+          <div class="asset-amount">0.000000</div>
+          <div class="asset-usd">$0.00</div>
+        </div>
+      </div>
+
+      <div class="asset-item">
+        <div class="asset-icon" style="background:rgba(99,125,234,0.1);">Ξ</div>
+        <div class="asset-info">
+          <div class="asset-name">Ethereum</div>
+          <div class="asset-network">
+            <span class="network-tag"><span class="network-dot" style="background:#6279ea;"></span>ERC-20</span>
+          </div>
+        </div>
+        <div class="asset-balance-col">
+          <div class="asset-amount">0.000000</div>
+          <div class="asset-usd">$0.00</div>
+        </div>
+      </div>
+
+    </div>
+
+    <nav class="bottom-nav">
+      <div class="nav-item active" onclick="navigate('home')">
+        <div class="nav-icon">⬡</div>
+        <div class="nav-label">Home</div>
+      </div>
+      <div class="nav-item" onclick="navigate('deposit')">
+        <div class="nav-icon">⬇</div>
+        <div class="nav-label">Deposit</div>
+      </div>
+      <div class="nav-item" onclick="navigate('history')">
+        <div class="nav-icon">◫</div>
+        <div class="nav-label">History</div>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ===== DEPOSIT SCREEN ===== -->
+  <div id="screen-deposit" class="screen">
+    <div class="screen-header">
+      <div class="back-btn" onclick="navigate('home')">←</div>
+      <div class="screen-title">Deposit</div>
+    </div>
+
+    <div class="scroll-area">
+      <div class="section-title" style="margin-top:8px;">Select Provider</div>
+      <div class="provider-grid">
+        <div class="provider-card selected" id="prov-airtel" onclick="selectProvider('airtel')">
+          <div class="provider-logo">📱</div>
+          <div class="provider-name">Airtel Money</div>
+          <div class="provider-fee">Fee: 1.5% · Sandbox</div>
+        </div>
+        <div class="provider-card" id="prov-mtn" onclick="selectProvider('mtn')">
+          <div class="provider-logo">🟡</div>
+          <div class="provider-name">MTN MoMo</div>
+          <div class="provider-fee">Fee: 1.2% · Sandbox</div>
+        </div>
+        <div class="provider-card" id="prov-flw" onclick="selectProvider('flw')">
+          <div class="provider-logo">💳</div>
+          <div class="provider-name">Flutterwave</div>
+          <div class="provider-fee">Fee: 1.4% · Sandbox</div>
+        </div>
+        <div class="provider-card" id="prov-crypto" onclick="selectProvider('crypto')">
+          <div class="provider-logo">⛓</div>
+          <div class="provider-name">Crypto Transfer</div>
+          <div class="provider-fee">Fee: Network only</div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Amount (USDT)</label>
+        <input type="number" class="form-input" id="deposit-amount" placeholder="0.00" min="1" step="0.01" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Phone / Reference</label>
+        <input type="text" class="form-input" id="deposit-ref" placeholder="+254 7XX XXX XXX" />
+      </div>
+
+      <div class="sandbox-badge" style="margin-bottom:20px;">⚡ Sandbox — no real funds moved</div>
+
+      <button class="btn-primary" onclick="processDeposit()">Initiate Deposit →</button>
+    </div>
+  </div>
+
+  <!-- ===== WITHDRAW SCREEN ===== -->
+  <div id="screen-withdraw" class="screen">
+    <div class="screen-header">
+      <div class="back-btn" onclick="navigate('home')">←</div>
+      <div class="screen-title">Withdraw</div>
+    </div>
+
+    <div class="scroll-area">
+      <div class="balance-card" style="margin-top:8px;">
+        <div class="balance-label">Available</div>
+        <div class="balance-amount" style="font-size:32px;">
+          <span id="withdraw-avail">0.00</span>
+          <span class="currency">USDT</span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Withdraw To</label>
+        <div class="provider-grid">
+          <div class="provider-card selected" id="wd-airtel" onclick="selectWithdrawMethod('airtel')">
+            <div class="provider-logo">📱</div>
+            <div class="provider-name">Airtel Money</div>
+            <div class="provider-fee">1–3 min</div>
+          </div>
+          <div class="provider-card" id="wd-wallet" onclick="selectWithdrawMethod('wallet')">
+            <div class="provider-logo">⛓</div>
+            <div class="provider-name">Crypto Wallet</div>
+            <div class="provider-fee">~5 min</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Amount (USDT)</label>
+        <input type="number" class="form-input" id="withdraw-amount" placeholder="0.00" min="1" step="0.01" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Destination</label>
+        <input type="text" class="form-input" id="withdraw-dest" placeholder="+254 7XX XXX XXX or address" />
+      </div>
+
+      <div class="sandbox-badge" style="margin-bottom:20px;">⚡ Sandbox — no real funds moved</div>
+
+      <button class="btn-primary" onclick="processWithdraw()">Confirm Withdrawal →</button>
+    </div>
+  </div>
+
+  <!-- ===== HISTORY SCREEN ===== -->
+  <div id="screen-history" class="screen">
+    <div class="screen-header">
+      <div class="back-btn" onclick="navigate('home')">←</div>
+      <div class="screen-title">History</div>
+    </div>
+
+    <div class="scroll-area">
+      <div id="tx-list" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- PROCESSING OVERLAY -->
+<div id="processing">
+  <div class="spinner"></div>
+  <div class="processing-text" id="processing-text">PROCESSING...</div>
+</div>
+
+<script>
+  // ── TELEGRAM INIT ──
+  const tg = window.Telegram?.WebApp;
+  const isTelegram = !!(tg && tg.initDataUnsafe?.user);
+
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    // Use Telegram theme colors if available
+    if (tg.themeParams?.bg_color) {
+      document.documentElement.style.setProperty('--obsidian', tg.themeParams.bg_color);
+    }
+  }
+
+  const user = isTelegram ? tg.initDataUnsafe.user : { first_name: 'Guest', id: 'DEMO' };
+  document.getElementById('username-chip').textContent = (user.username ? '@' + user.username : user.first_name).slice(0, 12);
+
+  // ── STATE ──
+  const state = {
+    balance: 0,
+    transactions: [],
+    selectedProvider: 'airtel',
+    selectedWithdrawMethod: 'airtel',
+    walletAddress: 'TXf9' + Math.random().toString(36).slice(2,6).toUpperCase() + '...4mKQ'
+  };
+
+  document.getElementById('wallet-address').textContent = state.walletAddress;
+
+  // ── NAVIGATION ──
+  const screens = ['home', 'deposit', 'withdraw', 'history'];
+
+  function navigate(screen) {
+    screens.forEach(s => {
+      document.getElementById('screen-' + s).classList.remove('active');
+    });
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+
+    document.getElementById('screen-' + screen).classList.add('active');
+
+    const navMap = { home: 0, deposit: 1, history: 2 };
+    if (navMap[screen] !== undefined) {
+      document.querySelectorAll('.nav-item')[navMap[screen]].classList.add('active');
+    }
+
+    if (screen === 'history') renderHistory();
+    if (screen === 'withdraw') document.getElementById('withdraw-avail').textContent = state.balance.toFixed(2);
+  }
+
+  // ── BALANCE UPDATE ──
+  function updateBalanceUI() {
+    document.getElementById('main-balance').textContent = state.balance.toFixed(2);
+    document.getElementById('balance-usd').textContent = '≈ $' + state.balance.toFixed(2) + ' USD';
+    document.getElementById('usdt-balance').textContent = state.balance.toFixed(2);
+    document.getElementById('usdt-usd').textContent = '$' + state.balance.toFixed(2);
+  }
+
+  // ── PROVIDER SELECTION ──
+  function selectProvider(p) {
+    state.selectedProvider = p;
+    ['airtel','mtn','flw','crypto'].forEach(id => {
+      document.getElementById('prov-' + id).classList.toggle('selected', id === p);
+    });
+  }
+
+  function selectWithdrawMethod(m) {
+    state.selectedWithdrawMethod = m;
+    ['airtel','wallet'].forEach(id => {
+      document.getElementById('wd-' + id).classList.toggle('selected', id === m);
+    });
+  }
+
+  // ── COPY ADDRESS ──
+  function copyAddress() {
+    navigator.clipboard?.writeText(state.walletAddress).catch(() => {});
+    showToast('Address copied ✓');
+  }
+
+  // ── DEPOSIT ──
+  async function processDeposit() {
+    const amount = parseFloat(document.getElementById('deposit-amount').value);
+    const ref = document.getElementById('deposit-ref').value.trim();
+
+    if (!amount || amount <= 0) { showToast('Enter a valid amount'); return; }
+    if (!ref) { showToast('Enter phone / reference'); return; }
+
+    const confirm = await tgConfirm(`Simulate ${state.selectedProvider.toUpperCase()} deposit of ${amount} USDT?`);
+    if (!confirm) return;
+
+    showProcessing('INITIATING DEPOSIT...');
+    await delay(2200);
+
+    // Sandbox: random success/fail weighted 85% success
+    const success = Math.random() > 0.15;
+    hideProcessing();
+
+    if (success) {
+      state.balance += amount;
+      state.transactions.unshift({
+        type: 'deposit',
+        provider: state.selectedProvider,
+        amount,
+        ref,
+        status: 'confirmed',
+        date: new Date()
+      });
+      updateBalanceUI();
+      showToast('Deposit successful ✓ +' + amount.toFixed(2) + ' USDT');
+      document.getElementById('deposit-amount').value = '';
+      document.getElementById('deposit-ref').value = '';
+      if (isTelegram) tg.showAlert('✅ Deposit confirmed: +' + amount.toFixed(2) + ' USDT');
+      navigate('home');
+    } else {
+      state.transactions.unshift({
+        type: 'deposit',
+        provider: state.selectedProvider,
+        amount,
+        ref,
+        status: 'failed',
+        date: new Date()
+      });
+      showToast('Deposit failed — retry');
+      if (isTelegram) tg.showAlert('❌ Deposit failed. Please retry.');
+    }
+  }
+
+  // ── WITHDRAW ──
+  async function processWithdraw() {
+    const amount = parseFloat(document.getElementById('withdraw-amount').value);
+    const dest = document.getElementById('withdraw-dest').value.trim();
+
+    if (!amount || amount <= 0) { showToast('Enter a valid amount'); return; }
+    if (amount > state.balance) { showToast('Insufficient balance'); return; }
+    if (!dest) { showToast('Enter destination'); return; }
+
+    const confirm = await tgConfirm(`Withdraw ${amount} USDT to ${dest.slice(0, 16)}...?`);
+    if (!confirm) return;
+
+    showProcessing('PROCESSING WITHDRAWAL...');
+    await delay(2500);
+    hideProcessing();
+
+    state.balance -= amount;
+    state.transactions.unshift({
+      type: 'withdraw',
+      provider: state.selectedWithdrawMethod,
+      amount,
+      ref: dest,
+      status: 'confirmed',
+      date: new Date()
+    });
+    updateBalanceUI();
+    showToast('Withdrawal sent ✓');
+    document.getElementById('withdraw-amount').value = '';
+    document.getElementById('withdraw-dest').value = '';
+    if (isTelegram) tg.showAlert('✅ Withdrawal initiated: ' + amount.toFixed(2) + ' USDT');
+    navigate('home');
+  }
+
+  // ── HISTORY ──
+  function renderHistory() {
+    const list = document.getElementById('tx-list');
+    if (state.transactions.length === 0) {
+      list.innerHTML = `<div class="empty-state">
+        <div class="empty-icon">◫</div>
+        <div class="empty-text">No transactions yet</div>
+      </div>`;
+      return;
+    }
+    list.innerHTML = state.transactions.map(tx => {
+      const isIn = tx.type === 'deposit';
+      const sign = isIn ? '+' : '-';
+      const icon = tx.status === 'confirmed' ? (isIn ? '⬇' : '⬆') : '✕';
+      const label = tx.type === 'deposit' ? 'Deposit via ' + tx.provider : 'Withdrawal to ' + tx.ref.slice(0, 12) + '...';
+      const dateStr = tx.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return `<div class="tx-item">
+        <div class="tx-icon ${isIn ? 'in' : 'out'}">${icon}</div>
+        <div class="tx-info">
+          <div class="tx-type">${label}</div>
+          <div class="tx-date">${dateStr}</div>
+        </div>
+        <div>
+          <div class="tx-amount ${isIn ? 'in' : 'out'}">${sign}${tx.amount.toFixed(2)} USDT</div>
+          <div class="tx-status">${tx.status}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // ── HELPERS ──
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+  }
+
+  function showProcessing(text) {
+    document.getElementById('processing-text').textContent = text;
+    document.getElementById('processing').classList.add('show');
+  }
+
+  function hideProcessing() {
+    document.getElementById('processing').classList.remove('show');
+  }
+
+  function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  function tgConfirm(msg) {
+    return new Promise(resolve => {
+      if (isTelegram) {
+        tg.showConfirm(msg, resolve);
+      } else {
+        resolve(window.confirm(msg));
+      }
+    });
+  }
+
+  // ── INIT ──
+  updateBalanceUI();
+</script>
+</body>
+</html>
